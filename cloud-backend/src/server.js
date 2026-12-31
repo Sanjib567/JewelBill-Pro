@@ -13,12 +13,19 @@ const connectDB = require('./config/database');
 const authRoutes = require('./routes/authRoutes');
 const shopRoutes = require('./routes/shopRoutes');
 const syncRoutes = require('./routes/syncRoutes');
+
 const app = express();
+
+// Trust Render's reverse proxy in production.
+// Required for correct client IP detection by express-rate-limit.
+if (process.env.NODE_ENV === 'production') {
+    app.set('trust proxy', 1);
+}
 
 // Security HTTP headers
 app.use(helmet());
 
-// CORS - development configuration
+// CORS
 app.use(cors());
 
 // Request body size limit
@@ -47,8 +54,13 @@ app.get('/health', (req, res) => {
 
 // Authentication routes with rate limiting
 app.use('/api/auth', authLimiter, authRoutes);
+
+// Shop routes
 app.use('/api/shops', shopRoutes);
+
+// Synchronization routes
 app.use('/api/sync', syncRoutes);
+
 // Start server after MongoDB connects
 const startServer = async () => {
     try {
@@ -62,6 +74,9 @@ const startServer = async () => {
             console.log('Authentication routes: /api/auth');
             console.log('Helmet security headers: Enabled');
             console.log('Authentication rate limiting: Enabled');
+            console.log(
+                `Trust proxy: ${app.get('trust proxy') || 'Disabled'}`
+            );
         });
 
     } catch (error) {
