@@ -1,0 +1,34 @@
+{
+  "name": "jewelbill-pro",
+  "productName": "JewelBill Pro",
+  "version": "2.0.0",
+  "description": "Offline and Wi-Fi GST billing software for jewellery shops",
+  "author": "JewelBill",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "build": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "in.jewelbill.pro",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "build/icon.png",
+      "signAndEditExecutable": true
+    },
+    "portable": {
+      "artifactName": "JewelBillPro.${ext}"
+    }
+  }
+}

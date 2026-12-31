@@ -1,0 +1,55 @@
+
+# Dependencies
+node_modules/
+cloud-backend/node_modules/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+cloud-backend/.env
+cloud-backend/.env.*
+
+# Build output
+dist/
+build/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Backups
+backups/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+
+# Dependencies and build output
+node_modules/
+**/node_modules/
+dist/
+release/
+out/
+
+# Local databases and backups
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+backups/
+**/backups/
+
+# Logs and sensitive files
+*.log
+*.pem
+*.key
+*.p12

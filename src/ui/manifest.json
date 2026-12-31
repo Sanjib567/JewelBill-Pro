@@ -1,0 +1,8 @@
+{
+  "name": "Jewellery GST Billing",
+  "short_name": "JewelBill",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a"
+}
