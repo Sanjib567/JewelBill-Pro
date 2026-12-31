@@ -1,3 +1,4 @@
+
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -26,6 +27,7 @@ function validateBaseUrl(value) {
 
 function createCloudSync({ safeStorage, configFile }) {
 
+    // Save encrypted cloud credentials.
     function saveConfig(config) {
         if (!safeStorage.isEncryptionAvailable()) {
             throw new Error(
@@ -48,6 +50,7 @@ function createCloudSync({ safeStorage, configFile }) {
         fs.renameSync(temporary, configFile);
     }
 
+    // Read encrypted cloud credentials.
     function loadConfig() {
         if (!fs.existsSync(configFile)) {
             return null;
@@ -78,6 +81,7 @@ function createCloudSync({ safeStorage, configFile }) {
         return config;
     }
 
+    // Common HTTP request handler.
     async function request(url, options = {}) {
         let response;
 
@@ -102,11 +106,17 @@ function createCloudSync({ safeStorage, configFile }) {
             );
         }
 
+        // IMPORTANT: Parse the response BEFORE checking its status.
         const result = await response.json().catch(() => ({}));
 
-        if (response.status === 401 || response.status === 403) {
+        if (
+            response.status === 401 ||
+            response.status === 403
+        ) {
             throw new Error(
-                'Cloud login expired or access denied. Reconnect your cloud account.'
+                `Cloud authentication failed (HTTP ${response.status}): ${
+                    result.message || 'No server message'
+                }`
             );
         }
 
@@ -120,10 +130,16 @@ function createCloudSync({ safeStorage, configFile }) {
         return result;
     }
 
+    // Connect a shop owner to the cloud account.
     async function connect({ baseUrl, email, password }) {
         const origin = validateBaseUrl(baseUrl);
 
-        if (!email || !password) {
+        if (
+            typeof email !== 'string' ||
+            typeof password !== 'string' ||
+            !email.trim() ||
+            !password
+        ) {
             throw new Error(
                 'Cloud email and password are required.'
             );
@@ -134,7 +150,7 @@ function createCloudSync({ safeStorage, configFile }) {
             {
                 method: 'POST',
                 body: JSON.stringify({
-                    email,
+                    email: email.trim().toLowerCase(),
                     password
                 })
             }
@@ -150,11 +166,13 @@ function createCloudSync({ safeStorage, configFile }) {
             );
         }
 
+        // Save only after successful authentication.
         saveConfig({
             baseUrl: origin,
             token: result.token,
             shopId: String(result.user.shopId),
-            email: result.user.email
+            email: result.user.email,
+            shopName: result.user.shopName
         });
 
         return {
@@ -164,20 +182,26 @@ function createCloudSync({ safeStorage, configFile }) {
         };
     }
 
+    // Check current connection.
     function status() {
         const config = loadConfig();
 
         if (!config) {
-            return { connected: false };
+            return {
+                connected: false
+            };
         }
 
         return {
             connected: true,
+            baseUrl: config.baseUrl,
             email: config.email,
-            shopId: config.shopId
+            shopId: config.shopId,
+            shopName: config.shopName || ''
         };
     }
 
+    // Disconnect cloud without deleting local billing records.
     function disconnect() {
         if (fs.existsSync(configFile)) {
             fs.rmSync(configFile, {
@@ -189,7 +213,9 @@ function createCloudSync({ safeStorage, configFile }) {
             connected: false
         };
     }
-        async function pushPending(db) {
+
+    // Upload pending local changes.
+    async function pushPending(db) {
         const config = loadConfig();
 
         if (!config) {
@@ -202,7 +228,6 @@ function createCloudSync({ safeStorage, configFile }) {
         let failed = 0;
         let batches = 0;
 
-        // Process at most 20 batches per sync operation.
         while (batches < 20) {
             const pending = db.getPendingSyncRecords(100);
 
@@ -231,7 +256,9 @@ function createCloudSync({ safeStorage, configFile }) {
                         headers: {
                             Authorization: `Bearer ${config.token}`
                         },
-                        body: JSON.stringify({ records })
+                        body: JSON.stringify({
+                            records
+                        })
                     }
                 );
             } catch (error) {
@@ -281,7 +308,6 @@ function createCloudSync({ safeStorage, configFile }) {
                 }
             }
 
-            // Avoid repeatedly processing a failed batch.
             if (batchFailed > 0) {
                 break;
             }
@@ -294,6 +320,7 @@ function createCloudSync({ safeStorage, configFile }) {
         };
     }
 
+    // Generate a pagination cursor.
     function makeCursor(record) {
         const value = {
             updatedAt: record.updatedAt,
@@ -305,6 +332,7 @@ function createCloudSync({ safeStorage, configFile }) {
             .toString('base64url');
     }
 
+    // Download cloud changes.
     async function pullChanges(db) {
         const config = loadConfig();
 
@@ -314,7 +342,8 @@ function createCloudSync({ safeStorage, configFile }) {
             );
         }
 
-        let cursor = db.getSyncCursor(config.shopId) || null;
+        let cursor =
+            db.getSyncCursor(config.shopId) || null;
 
         let downloaded = 0;
         let conflicts = 0;
@@ -354,16 +383,24 @@ function createCloudSync({ safeStorage, configFile }) {
             const records = result.records;
 
             if (records.length) {
-                const applied = db.applyPulledSyncRecords(
-                    records
+                const applied =
+                    db.applyPulledSyncRecords(records);
+
+                downloaded += Number(
+                    applied.applied || 0
                 );
 
-                downloaded += Number(applied.applied || 0);
-                conflicts += Number(applied.conflicts || 0);
-                ignored += Number(applied.ignored || 0);
+                conflicts += Number(
+                    applied.conflicts || 0
+                );
 
-                // Save the cursor only after the local transaction succeeds.
-                const lastRecord = records[records.length - 1];
+                ignored += Number(
+                    applied.ignored || 0
+                );
+
+                // Save cursor after successful local application.
+                const lastRecord =
+                    records[records.length - 1];
 
                 cursor = result.nextCursor ||
                     makeCursor(lastRecord);
@@ -397,11 +434,11 @@ function createCloudSync({ safeStorage, configFile }) {
             ignored
         };
     }
-        async function syncNow(db) {
-        // First upload local changes.
+
+    // Upload first, then download.
+    async function syncNow(db) {
         const pushed = await pushPending(db);
 
-        // Then download cloud changes.
         const pulled = await pullChanges(db);
 
         return {
@@ -411,7 +448,6 @@ function createCloudSync({ safeStorage, configFile }) {
             downloaded: pulled.downloaded,
             conflicts: pulled.conflicts,
             ignored: pulled.ignored,
-
             message: 'Cloud synchronization completed.'
         };
     }
